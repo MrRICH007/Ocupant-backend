@@ -161,6 +161,15 @@ router.put('/:id', requireAdmin, async (req, res, next) => {
     const existing = existingResult.rows[0];
     if (!existing) return res.status(404).json({ error: 'House not found' });
     const b = { ...existing, ...req.body };
+
+    // Validate editable prices sent by the admin frontend before persisting.
+    const firstYearPrice = Number(b.first_year_price ?? b.firstYearPrice);
+    const subsequentPrice = Number(b.subsequent_price ?? b.subsequentPrice);
+    if (!Number.isFinite(firstYearPrice) || firstYearPrice < 0 ||
+        !Number.isFinite(subsequentPrice) || subsequentPrice < 0) {
+      return res.status(400).json({ error: 'Both property prices must be valid non-negative numbers.' });
+    }
+
     const map = await normalizeMapData(req.body.googleMapsUrl !== undefined ? req.body.googleMapsUrl : existing.google_maps_url);
     const videos = req.body.videos !== undefined ? parseVideos(req.body.videos) : parseVideos(existing.videos);
     const result = await query(`
@@ -170,7 +179,7 @@ router.put('/:id', requireAdmin, async (req, res, next) => {
         google_maps_url=$16, google_maps_embed_url=$17, videos=$18
       WHERE id=$19 RETURNING *
     `, [b.title, b.location, b.generic_location || b.genericLocation, b.type, b.status || 'vacant', b.beds || 1,
-        b.baths || 1, b.area || '', b.first_year_price ?? b.firstYearPrice, b.subsequent_price ?? b.subsequentPrice,
+        b.baths || 1, b.area || '', firstYearPrice, subsequentPrice,
         b.image || '', b.description || '', b.owner_name || b.ownerName, b.owner_phone || b.ownerPhone,
         b.owner_whatsapp || b.ownerWhatsapp, map.url, map.embedUrl, JSON.stringify(videos), existing.id]);
     res.json({ house: publicHouse(result.rows[0], true) });
